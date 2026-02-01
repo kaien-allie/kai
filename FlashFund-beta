@@ -1,0 +1,187 @@
+FlashFund-beta/
+│
+├── index.html<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlashFund Beta</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="intro">
+    <div id="logo">⚡ FlashFund</div>
+    <p>Automated Scholarship Payments</p>
+</div>
+
+<div class="container" id="app">
+    <!-- Login UI will be injected here by JS -->
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
+
+├── style.cssbody {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+    color: white;
+}
+#intro {
+    position: fixed; inset: 0;
+    background: #0f2027;
+    display: flex; flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 99;
+    animation: fadeOut 2s ease forwards;
+    animation-delay: 2.5s;
+}
+#logo { font-size: 4vw; animation: pulse 1s infinite; }
+@keyframes pulse {
+    0% { text-shadow: 0 0 5px cyan; }
+    50% { text-shadow: 0 0 25px cyan; }
+    100% { text-shadow: 0 0 5px cyan; }
+}
+@keyframes fadeOut { to { opacity: 0; visibility: hidden; } }
+.container { padding: 20px; max-width: 500px; margin: auto; box-sizing: border-box; }
+.card { background: rgba(255,255,255,0.1); border-radius: 15px; padding: 15px; margin-bottom: 15px; }
+button { width: 100%; padding: 12px; border-radius: 10px; border: none; font-weight: bold; background: cyan; margin-top: 8px; font-size: 4vw; }
+input, select { width: 100%; padding: 10px; border-radius: 10px; border: none; margin-top: 8px; font-size: 4vw; box-sizing: border-box; }
+.small { font-size: 3vw; opacity: 0.7; word-break: break-word; }
+@media (min-width: 600px) {
+    #logo { font-size: 50px; }
+    button, input, select { font-size: 16px; }
+    .small { font-size: 12px; }
+}
+
+├── script.js// --- STATE ---
+let state = JSON.parse(localStorage.getItem("flashfund")) || {
+    adminBalance: 50000,
+    students: {},
+    transactions: [],
+    chats: {}
+};
+function save(){ localStorage.setItem("flashfund", JSON.stringify(state)); }
+
+// --- LOGIN ---
+const app = document.getElementById("app");
+
+function loginUI() {
+    app.innerHTML = `
+        <div class="card">
+            <h2>Login</h2>
+            <select id="role">
+                <option value="student">Student</option>
+                <option value="admin">Admin</option>
+            </select>
+            <input placeholder="Username" id="user">
+            <input type="password" placeholder="Password (admin:1234567)" id="pass">
+            <button onclick="login()">Enter</button>
+        </div>
+    `;
+}
+loginUI();
+
+function login() {
+    const role = document.getElementById("role").value;
+    const user = document.getElementById("user").value.toLowerCase();
+    const pass = document.getElementById("pass").value;
+
+    if(role==="admin") {
+        if(pass!=="1234567") { alert("Wrong admin password!"); return; }
+        adminView();
+    } else {
+        if(!state.students[user]) state.students[user]={balance:0};
+        save();
+        studentView(user);
+    }
+}
+
+// --- ADMIN DASHBOARD ---
+function adminView(){
+    app.innerHTML=`
+        <div class="card">
+            <h2>Admin Dashboard</h2>
+            <p>Balance: ₱${state.adminBalance}</p>
+            <input id="fund" type="number" placeholder="Deposit funds">
+            <button onclick="addFunds()">Deposit</button>
+            <input id="student" placeholder="Student username">
+            <input id="amount" type="number" placeholder="Amount to send">
+            <button onclick="send()">Send Payment</button>
+            <h3>Transactions</h3>${state.transactions.map(t=>`<p class="small">${t}</p>`).join("")}
+            <h3>Chat</h3>
+            <input id="chatUser" placeholder="Student username">
+            <input id="chatMsg" placeholder="Message">
+            <button onclick="sendChat()">Send Chat</button>
+            <button onclick="loginUI()">Logout</button>
+        </div>
+    `;
+}
+function addFunds(){
+    let amt=+document.getElementById("fund").value;
+    if(amt<=0){alert("Enter valid amount"); return;}
+    state.adminBalance+=amt;
+    state.transactions.push(`Admin deposited ₱${amt}`);
+    save();
+    alert("Funds added!");
+    adminView();
+}
+function send(){
+    let s=document.getElementById("student").value.toLowerCase();
+    let amt=+document.getElementById("amount").value;
+    if(!state.students[s]){alert("Student does not exist!"); return;}
+    if(amt<=0){alert("Enter valid amount"); return;}
+    if(state.adminBalance>=amt){
+        state.adminBalance-=amt;
+        state.students[s].balance+=amt;
+        state.transactions.push(`₱${amt} sent to ${s}`);
+        save();
+        alert(`Payment sent to ${s}`);
+        studentNotification(s,`₱${amt} received!`);
+        adminView();
+    } else alert("Insufficient funds!");
+}
+function sendChat(){
+    let s=document.getElementById("chatUser").value.toLowerCase();
+    let msg=document.getElementById("chatMsg").value;
+    if(!state.students[s]){alert("Student not exist"); return;}
+    if(!state.chats[s]) state.chats[s]=[];
+    state.chats[s].push("Admin: "+msg);
+    save();
+    alert("Message sent to "+s);
+    adminView();
+}
+function studentNotification(user,msg){ alert(`${user} Notification: ${msg}`); }
+
+// --- STUDENT DASHBOARD ---
+function studentView(user){
+    let msgs=state.chats[user]||[];
+    app.innerHTML=`
+        <div class="card">
+            <h2>Hello, ${user}</h2>
+            <p>Wallet: ₱${state.students[user].balance}</p>
+            <h3>Transactions</h3>${state.transactions.filter(t=>t.includes(user)).map(t=>`<p class="small">${t}</p>`).join("")}
+            <h3>Chats</h3>${msgs.map(m=>`<p class="small">${m}</p>`).join("")}
+            <button onclick="loginUI()">Logout</button>
+        </div>
+    `;
+}
+
+// --- SCHEDULED PAYMENT SIMULATION ---
+function scheduledPayment(){
+    Object.keys(state.students).forEach(s=>{
+        if(state.adminBalance>=100){
+            state.adminBalance-=100;
+            state.students[s].balance+=100;
+            state.transactions.push(`Scheduled ₱100 sent to ${s}`);
+            studentNotification(s,"Scheduled ₱100 received!");
+        }
+    });
+    save();
+}
+setInterval(scheduledPayment,30000);
+
+└── assets/     
